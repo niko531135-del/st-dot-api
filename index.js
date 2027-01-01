@@ -1,4 +1,5 @@
-import {SOURCES,id,cleanProfile,cleanData,derive,seal,openEnvelope,validateEnvelope,mask,importLegacyRows,parseConnectionInfo} from './core.js';
+import {SOURCES,id,cleanProfile,derive,seal,mask,importLegacyRows,parseConnectionInfo} from './core.js';
+import {localEnvelope,readVault,migrateVault,readBackup} from './storage.js';
 import {currentProfile,applyProfile,candidate,fillInput,activeProfileFrom,nativeConnectionState,waitNativeConnection} from './adapter.js';
 
 import {probeTarget,probeModels,probeGenerate} from './probe.js';
@@ -16,12 +17,18 @@ function textInput(value='',placeholder='',type='text'){const n=node('input','da
 function select(options,value){const n=node('select','dapi-input');for(const [v,label] of options){const o=node('option','',label);o.value=v;n.append(o);}n.value=value;return n;}
 function row(...items){const n=node('div','dapi-row');n.append(...items);return n;}
 let root,panel,body,header,footer,bar,launcher,menu,toast,quick,quickTarget,storeKey=NS,settingsKey=NS+'-prefs';
-let opened=false,busy=false,screen='list',search='',data=null,key=null,salt=null,sessionOnly=false,edit=null,editOriginal=null,pickTarget=null,picking=false,activeProfile='',activeState='unverified',connectingProfile='',failedProfile='',expandedProfile='',testProfile='',focusBefore=null,saveQueue=Promise.resolve(),lastNoticeTimer;
+let opened=false,busy=false,screen='list',search='',data=null,vaultState=null,edit=null,editOriginal=null,pickTarget=null,picking=false,activeProfile='',activeState='unverified',connectingProfile='',failedProfile='',expandedProfile='',testProfile='',focusBefore=null,saveQueue=Promise.resolve(),lastNoticeTimer;
 let closing=false,panelAnimation=null,reconcileTimer=null,reconcileVersion=0,probeBusy=false;
 let prefs={theme:'auto',floating:true,quick:true,mobileNavClose:true};
 const localGet=k=>{try{return localStorage.getItem(k);}catch{return null;}};
 const localSet=(k,v)=>{try{localStorage.setItem(k,v);}catch{throw Error('浏览器存储不可用或空间不足');}};
-function envelope(){const val=localGet(storeKey);if(!val)return null;try{return validateEnvelope(JSON.parse(val));}catch{throw Error('本地加密文件损坏，请从已保存的备份恢复');}}
+function loadVault(){
+ try{
+  const raw=localStorage.getItem(storeKey);
+  vaultState={...readVault(raw),raw};
+  data=vaultState.data??null;
+ }catch{vaultState={kind:'error'};data=null;}
+}
 function notice(msg,error=false){if(!toast)return;toast.textContent=msg;toast.dataset.error=String(error);toast.hidden=false;clearTimeout(lastNoticeTimer);lastNoticeTimer=setTimeout(()=>toast.hidden=true,4500);}
 function setPrefs(next){prefs={...prefs,...next};localSet(settingsKey,JSON.stringify(prefs));theme();syncVisibility();}
 function theme(){root.dataset.theme=prefs.theme==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):prefs.theme;}
@@ -41,15 +48,13 @@ function close(animate=true){
  if(animate&&motionAllowed()&&!panel.hidden){closing=true;panel.style.pointerEvents='none';syncVisibility();panelAnimation=panel.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(12px)'}],{duration:145,easing:'ease-in'});panelAnimation.finished.then(finalize,()=>{});}else finalize();
 }
 function toggle(){opened?close():show();}
-function lock(){if(busy)return;data=null;key=null;salt=null;edit=null;pickTarget=null;quickTarget=null;editOriginal=null;sessionOnly=false;search='';activeProfile='';failedProfile='';connectingProfile='';expandedProfile='';testProfile='';reconcileVersion++;screen='locked';render();}
 function mayLeaveEdit(){return screen!=='edit'||!edit||!(edit.name||edit.url||edit.keys.length||edit.model||edit.note||editOriginal)||confirm('离开当前编辑页会丢弃未保存改动，确定？');}
 function goList(){if(!mayLeaveEdit())return;screen='list';edit=null;pickTarget=null;testProfile='';render();scheduleReconcile();}
 function goScreen(view){if(screen===view)return;if(!mayLeaveEdit())return;edit=null;pickTarget=null;screen=view;render();}
 async function persist(){
- if(sessionOnly)return;
- if(!key||!salt||!data)throw Error('管理器尚未解锁');
- const snapshot=structuredClone(data),k=key,s=salt;
- const task=saveQueue.catch(()=>{}).then(async()=>{const out=await seal(snapshot,k,s);localSet(storeKey,JSON.stringify(out));});
+ if(!data)throw Error('本地存档尚不可用');
+ const snapshot=JSON.stringify(localEnvelope(data));
+ const task=saveQueue.catch(()=>{}).then(()=>{localSet(storeKey,snapshot);vaultState={kind:'local',raw:snapshot};});
  saveQueue=task;await task;
 }
 async function commit(next){const previous=data;data=next;try{await persist();}catch(e){data=previous;throw e;}}
@@ -75,28 +80,34 @@ function render(){
  else renderList();
  const nav=(label,ico,fn,current=false,manager=false)=>button(label,ico,()=>navClick(current,manager,fn),'dapi-nav'+(current?' is-current':''));
  const manager=nav('管理器','key',goList,screen==='list'||screen==='locked',true);manager.classList.add('dapi-can-close');
- footer.append(manager,nav('新增','plus',()=>{if(!data)return notice('请先解锁');openEdit();},screen==='edit'),nav('导入','download',()=>data?goScreen('import'):notice('请先解锁'),screen==='import'),nav('设置','settings',()=>{if(!data)return notice('请先解锁');goScreen('settings');},screen==='settings'));
+ footer.append(manager,nav('新增','plus',()=>{if(!data)return notice('请先迁移或恢复存档');openEdit();},screen==='edit'),nav('导入','download',()=>data?goScreen('import'):notice('请先迁移或恢复存档'),screen==='import'),nav('设置','settings',()=>{if(!data)return notice('请先迁移或恢复存档');goScreen('settings');},screen==='settings'));
 
 }
 function renderLocked(){
- let env=null;try{env=envelope();}catch(e){notice(e.message,true);}
- const box=node('div','dapi-lockbox');const emblem=node('div','dapi-lockmark');emblem.append(icon('lock'));box.append(emblem,node('h2','',env?'欢迎回来':'建立你的密钥库'),node('p','dapi-muted',env?'输入主密码以解锁。':'主密码用于加密保存在本浏览器的配置，不会上传。'));
- const pass=textInput('','至少 8 位','password');pass.autocomplete='new-password';box.append(field('主密码',pass));const again=env?null:textInput('','再输入一次','password');if(again){again.autocomplete='new-password';box.append(field('确认主密码',again));}
- const go=button(env?'解锁':'创建密钥库','unlock',()=>run(async()=>{
-  const value=pass.value;if(again&&value!==again.value)throw Error('两次密码不一致');pass.value='';if(again)again.value='';
-  if(!value||(!env&&value.length<8))throw Error('请输入至少 8 位的主密码');
-  if(!globalThis.crypto?.subtle)throw Error('当前页面不能加密，请使用 HTTPS / localhost 或临时模式');
-  if(env){const result=await openEnvelope(env,value);data=result.data;key=result.key;salt=result.salt;}
-  else{if(localGet(storeKey))throw Error('密钥库已存在或损坏，请先恢复备份');salt=crypto.getRandomValues(new Uint8Array(16));key=await derive(value,salt);data={profiles:[]};try{await persist();}catch(e){data=null;key=null;salt=null;throw e;}}
-  sessionOnly=false;screen='list';render();scheduleReconcile();
- }), 'dapi-primary');box.append(go);pass.addEventListener('keydown',e=>{if(e.key==='Enter')go.click();});
- if(!env)box.append(button('仅本次使用（不保存）',null,()=>{data={profiles:[]};sessionOnly=true;screen='list';render();},'dapi-quiet'));
- const restore=button('恢复加密备份','upload',()=>importBackup());box.append(restore,node('p','dapi-fine','忘记主密码无法解密。请妥善保管加密备份。'));
+ const old=vaultState?.kind==='encrypted';
+ const box=node('div','dapi-lockbox'),emblem=node('div','dapi-lockmark');
+ emblem.append(icon(old?'unlock':'warning'));
+ box.append(emblem,node('h2','',old?'一次性迁移旧数据':'无法读取本地存档'),node('p','dapi-muted',old?'输入旧主密码，将原有配置和密钥转换为免密码本地存储。以后刷新无需再解锁。':'本地存档可能损坏或浏览器禁止存储。原数据不会被自动覆盖。'));
+ if(old){
+  const pass=textInput('','请输入旧主密码','password');pass.autocomplete='current-password';
+  box.append(field('旧主密码',pass),node('p','dapi-fine','迁移后密钥将不再加密，同网址的脚本或能访问浏览器数据的人可能读取。'));
+  const go=button('迁移并进入','unlock',()=>run(async()=>{
+   if(!pass.value)throw Error('请输入原主密码');
+   const value=pass.value;pass.value='';
+   data=await migrateVault(localStorage,storeKey,vaultState.raw,value);
+   vaultState={kind:'local'};screen='list';render();notice('迁移成功，以后无需密码');
+  }),'dapi-primary');
+  box.append(go);pass.addEventListener('keydown',e=>{if(e.key==='Enter')go.click();});
+  box.append(button('先下载旧加密备份','download',()=>downloadBackup(vaultState.envelope,'墨钥-旧加密备份.json')));
+ }else{
+  box.append(button('重新读取','refresh',()=>{loadVault();screen=data?'list':'locked';render();}));
+ }
+ box.append(button('恢复备份','upload',importBackup),node('p','dapi-fine','旧加密备份仍需原主密码。未迁移的旧数据不会被自动清空。'));
  body.append(box);
 }
 function section(title,sub){const n=node('div','dapi-section-title');n.append(node('h2','',title));if(sub)n.append(node('span','dapi-muted dapi-section-badge',sub));return n;}
 function renderList(){
- body.append(section('我的 API',data.profiles.length+' 个站点'+(sessionOnly?' · 临时':'')));
+ body.append(section('我的 API',data.profiles.length+' 个站点'));
  const controls=node('div','dapi-search');controls.append(icon('search'));const input=textInput(search,'搜索名称、地址、模型或备注');controls.append(input);body.append(controls);
  const list=node('div','dapi-list');body.append(list);
  function results(){
@@ -209,7 +220,7 @@ function openEdit(p){
  edit.id ||= id();if(!edit.selected&&edit.keys.length)edit.selected=edit.keys[0].id;screen='edit';render();
 }
 function renderEdit(){
- body.append(section(editOriginal?'编辑配置':'新增配置','信息仅在解锁后显示'));
+ body.append(section(editOriginal?'编辑配置':'新增配置','仅存于当前浏览器'));
  const form=node('div','dapi-form');body.append(form);if(!editOriginal)form.append(button('智能粘贴导入','clipboard',()=>goScreen('import'),'dapi-import-entry'));
  const name=textInput(edit.name,'例如：GG 公益站');const source=select(Object.entries(SOURCES).map(([v,c])=>[v,c.label]),edit.source);
  const mode=select([['direct','官方直连'],['proxy','反向代理']],edit.mode);
@@ -249,7 +260,7 @@ function renderImport(){
  box.append(field('粘贴连接信息',area),row(button('从剪贴板粘贴','clipboard',async()=>{if(!navigator.clipboard?.readText)throw Error('浏览器不支持读取剪贴板，请长按输入框手动粘贴');try{area.value=await navigator.clipboard.readText();}catch{throw Error('未获剪贴板权限，请手动粘贴');}}),button('识别并预填','check',()=>{const parsed=parseConnectionInfo(area.value);area.value='';openEdit(parsed);notice('已识别地址和密钥，确认资料后可测试');},'dapi-primary')));
  body.append(box,section('其他导入方式'));
  const group=node('div','dapi-settings');
- group.append(setting('读取当前酒馆连接','只读取地址、来源和模型',button('读取','scan',()=>{openEdit(currentProfile());notice('已读取当前地址与模型，密钥需手动补填');},'dapi-small')),setting('导入旧管理器','复制可识别的配置及可读密钥',button('导入','download',importLegacy,'dapi-small')),setting('恢复加密备份','需要原主密码',button('恢复','upload',importBackup,'dapi-small')));
+ group.append(setting('读取当前酒馆连接','只读取地址、来源和模型',button('读取','scan',()=>{openEdit(currentProfile());notice('已读取当前地址与模型，密钥需手动补填');},'dapi-small')),setting('导入旧管理器','复制可识别的配置及可读密钥',button('导入','download',importLegacy,'dapi-small')),setting('恢复备份','支持普通及旧加密备份',button('恢复','upload',importBackup,'dapi-small')));
  body.append(group);
 }
 function renderTest(){
@@ -322,7 +333,7 @@ function renderUpdater(){
  currentUpdateDraw=draw;draw();
  async function handleUpdate(){
   if(updateState.checking)return;
-  if(updateState.ready){if(generating())return notice('请等待当前回复生成完成后再刷新',true);await saveQueue;if(confirm('刷新页面启用新版？加密密钥库保留，但需要重新解锁。'))location.reload();return;}
+  if(updateState.ready){if(generating())return notice('请等待当前回复生成完成后再刷新',true);await saveQueue;if(confirm('刷新页面启用新版？本地配置将保留。'))location.reload();return;}
   if(generating())return notice('请等待当前回复生成结束再检查更新',true);
   updateState={kind:'pending',message:'正在检查 GitHub…',checking:true,ready:false};draw();
   try{
@@ -351,15 +362,15 @@ function renderSettings(){
  const quickSwitch=switchControl('输入框快捷按钮',prefs.quick,v=>setPrefs({quick:v}));
  const navSwitch=switchControl('移动端点当前页导航关窗',prefs.mobileNavClose,v=>setPrefs({mobileNavClose:v}));
  box.append(setting('外观','浅色 / 石墨深灰',themes,'moon'),setting('移动端点当前页导航关窗','再次点击当前导航即可收起；怕误触可关闭',navSwitch,'hand'),setting('悬浮入口','隐藏后仍可由魔棒打开',floating,'target'),setting('输入框快捷按钮','点 API 输入框附近的小钥匙',quickSwitch,'key'),setting('手动填入','给其他插件选择地址或密钥',button('选择','target',()=>startPick(),'dapi-small'),'clipboard'));
- body.append(box,node('div','dapi-group-label','安全与备份'));
- const backup=node('div','dapi-settings');backup.append(setting('导出加密备份','需原主密码恢复',button('导出','download',exportBackup,'dapi-small'),'download'),setting('恢复备份','替换本地库前会再次确认',button('恢复','upload',importBackup,'dapi-small'),'upload'),setting('锁定','退出当前解锁会话',button('锁定','lock',lock,'dapi-small'),'lock'));
- body.append(backup,node('p','dapi-fine','墨钥仅保存加密配置于当前浏览器。酒馆本身会按自身机制保存连接密钥。请勿安装不可信扩展。'));
+ body.append(box,node('div','dapi-group-label','本地存储与备份'));
+ const backup=node('div','dapi-settings');backup.append(setting('导出备份','普通 JSON，含明文密钥',button('导出','download',exportBackup,'dapi-small'),'download'),setting('导出加密备份','可选，仅备份文件需要密码',button('加密导出','lock',exportEncryptedBackup,'dapi-small'),'lock'),setting('恢复备份','支持旧加密备份，替换前会确认',button('恢复','upload',importBackup,'dapi-small'),'upload'));
+ body.append(backup,node('p','dapi-fine','免密码模式：配置和密钥仅保存在当前浏览器，不加密。清除网站数据或换浏览器前请备份。只安装可信扩展，勿分享含密钥的文件。'));
 }
 async function importLegacy(){
  await run(async()=>{
   const old=globalThis.SillyTavern?.getContext?.().extensionSettings?.apiVault?.profiles;
   if(!Array.isArray(old)||!old.length)throw Error('未找到旧版通用钥匙 API 管理器配置');
-  if(!confirm('将旧管理器中已有的配置及可用密钥复制到墨钥加密库？不会修改原管理器，也不会请求显示酒馆隐藏的密钥。'))return;
+  if(!confirm('将旧管理器中已有的配置及可用密钥复制到墨钥本地存档？不会修改原管理器，也不会请求显示酒馆隐藏的密钥。'))return;
   const result=importLegacyRows(old),next=structuredClone(data);
   const sig=p=>JSON.stringify([p.name,p.source,p.mode,p.url,p.model,p.note,p.keys.map(k=>[k.label,k.value])]);
   const seen=new Set(next.profiles.map(sig));let count=0;
@@ -367,22 +378,39 @@ async function importLegacy(){
   await commit(next);screen='list';render();notice('导入 '+count+' 项；无法识别来源的配置保留为手动，跳过 '+result.skipped+' 项');
  });
 }
+function downloadBackup(content,filename){
+ const a=node('a');const object=URL.createObjectURL(new Blob([JSON.stringify(content,null,2)],{type:'application/json'}));a.href=object;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(object),1000);notice('已导出备份');
+}
+function backupData(){
+ if(!data)throw Error('没有可导出的存档');
+ const snapshot=structuredClone(data);
+ snapshot.profiles.forEach(p=>p.keys.forEach(k=>k.nativeId=''));
+ return snapshot;
+}
 async function exportBackup(){
- if(sessionOnly)throw Error('临时模式没有可导出的加密备份');
- await saveQueue;const env=envelope();if(!env)throw Error('没有存档');
- const a=node('a');const object=URL.createObjectURL(new Blob([JSON.stringify(env,null,2)],{type:'application/json'}));a.href=object;a.download='墨钥-加密备份.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(object),1000);notice('已导出加密备份');
+ await saveQueue.catch(()=>{});
+ if(!confirm('普通备份包含明文 API 密钥，请勿分享。确定导出？'))return;
+ downloadBackup(localEnvelope(backupData()),'墨钥-本地备份.json');
+}
+async function exportEncryptedBackup(){
+ await saveQueue.catch(()=>{});
+ if(!globalThis.crypto?.subtle)throw Error('加密备份需要 HTTPS 或 localhost，可选择普通备份');
+ const pass=prompt('设置此备份文件的密码（至少 8 位，不影响日常免密码使用）');
+ if(pass===null)return;if(pass.length<8)throw Error('备份密码至少 8 位');
+ if(prompt('再次输入备份密码')!==pass)throw Error('两次密码不一致或已取消');
+ const salt=crypto.getRandomValues(new Uint8Array(16)),key=await derive(pass,salt);
+ downloadBackup(await seal(backupData(),key,salt),'墨钥-加密备份.json');
 }
 function importBackup(){
  const picker=node('input');picker.type='file';picker.accept='.json,application/json';picker.addEventListener('change',()=>run(async()=>{
-  const file=picker.files[0];if(!file)return;if(file.size>8e6)throw Error('备份过大');
-  const env=validateEnvelope(JSON.parse(await file.text()));
-  const pass=prompt('请输入此加密备份的主密码');if(pass===null)return;
-  const result=await openEnvelope(env,pass);
-  if((localGet(storeKey)||data?.profiles.length)&&!confirm('确认替换本地密钥库？建议先导出现有备份。'))return;
-  result.data.profiles.forEach(p=>p.keys.forEach(k=>k.nativeId=''));
-  const encrypted=await seal(result.data,result.key,result.salt);localSet(storeKey,JSON.stringify(encrypted));
-  data=result.data;key=result.key;salt=result.salt;sessionOnly=false;screen='list';render();notice('备份已恢复');
- }).catch(e=>notice(e.message,true)));picker.click();
+  const file=picker.files[0];if(!file)return;if(file.size>32e6)throw Error('备份过大');
+  const result=await readBackup(await file.text(),()=>prompt('请输入原加密备份密码'));
+  if(!result)return;
+  if((localGet(storeKey)!==null||data?.profiles.length||vaultState?.kind==='error')&&!confirm('确认替换当前本地存档？建议先备份。恢复的数据将免密码保存。'))return;
+  result.profiles.forEach(p=>p.keys.forEach(k=>k.nativeId=''));
+  const raw=JSON.stringify(localEnvelope(result));localSet(storeKey,raw);
+  data=result;vaultState={kind:'local',raw};screen='list';search='';activeProfile='';failedProfile='';expandedProfile='';testProfile='';render();notice('备份已恢复，以后无需密码');
+ }).catch(e=>notice(e.message||'无法读取备份',true)));picker.click();
 }
 let preferredFill='';
 function startPick(profileId=''){if(!data)return;preferredFill=profileId;picking=true;opened=false;edit=null;body.replaceChildren();syncVisibility();bar.hidden=false;bar.replaceChildren(icon('target'),node('span','','点击要填入的 API 地址或密钥输入框'),iconButton('取消选择','close',cancelPick));}
@@ -411,10 +439,11 @@ async function init(){
  if(q('#dapi-root'))return;
  try{const mod=await import('../../../user.js');const handle=mod.getCurrentUserHandle?.();if(handle)storeKey=NS+'-'+handle,settingsKey=storeKey+'-prefs';}catch{}
  try{const saved=JSON.parse(localGet(settingsKey)||'{}');prefs={theme:['auto','light','dark'].includes(saved.theme)?saved.theme:'auto',floating:saved.floating!==false,quick:saved.quick!==false,mobileNavClose:saved.mobileNavClose!==false};}catch{}
+ loadVault();screen=data?'list':'locked';
  root=node('div');root.id='dapi-root';
  panel=node('section','dapi-panel');panel.setAttribute('role','dialog');panel.setAttribute('aria-label','墨钥 API 管理器');header=node('header','dapi-header');body=node('main','dapi-body');footer=node('footer','dapi-footer');panel.append(header,body,footer);
  launcher=iconButton('打开墨钥 API 管理器','key',toggle,'dapi-launcher');bar=node('div','dapi-pickbar');bar.hidden=true;toast=node('div','dapi-toast');toast.setAttribute('role','status');toast.hidden=true;
- quick=iconButton('填入此 API 输入框','key',()=>{if(!data){show();notice('请先解锁再点输入框');return;}if(!quickTarget?.target.isConnected)throw Error('输入框已失效');pickTarget=quickTarget;opened=true;screen='fill';syncVisibility();render();animateIn();},'dapi-quick');quick.hidden=true;quick.addEventListener('pointerdown',e=>e.preventDefault());
+ quick=iconButton('填入此 API 输入框','key',()=>{if(!data){show();notice('请先完成旧数据迁移或恢复存档，再点输入框');return;}if(!quickTarget?.target.isConnected)throw Error('输入框已失效');pickTarget=quickTarget;opened=true;screen='fill';syncVisibility();render();animateIn();},'dapi-quick');quick.hidden=true;quick.addEventListener('pointerdown',e=>e.preventDefault());
  root.append(panel,launcher,bar,toast,quick);document.body.append(root);theme();syncVisibility();installMenu();
  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{theme();if(opened)render();});
  // No permanent observer: this is a bounded retry for the asynchronous wand menu.

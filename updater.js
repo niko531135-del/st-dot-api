@@ -1,6 +1,6 @@
 // Upgrade only this Git-installed extension through SillyTavern's own extension API.
 // No GitHub token, third-party service, auto-updater, or arbitrary shell command is involved.
-export const APP_VERSION='0.2.1';
+export const APP_VERSION='0.2.2';
 export const APP_REPO='https://github.com/niko531135-del/st-dot-api';
 function canonicalRemote(remote){
  const raw=String(remote??'').trim();
