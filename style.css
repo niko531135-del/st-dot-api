@@ -1,0 +1,100 @@
+#dapi-root{
+ --d-bg:#f4f4f5;--d-surface:#fff;--d-text:#19191b;--d-secondary:#69696f;--d-line:#dedee2;--d-soft:#ededf0;--d-accent:#202023;--d-on:#fff;--d-error:#963a3a;
+ font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Noto Sans SC",sans-serif;color:var(--d-text);color-scheme:light;
+}
+#dapi-root[data-theme=dark]{--d-bg:#242426;--d-surface:#303033;--d-text:#f5f5f5;--d-secondary:#b0b0b6;--d-line:#454549;--d-soft:#3b3b3e;--d-accent:#ededee;--d-on:#202023;--d-error:#f0a2a2;color-scheme:dark}
+#dapi-root *,#dapi-root *::before,#dapi-root *::after{box-sizing:border-box;letter-spacing:normal;text-shadow:none}
+#dapi-root [hidden]{display:none!important}
+#dapi-root h2,#dapi-root h3,#dapi-root p{margin:0;color:inherit}
+#dapi-root h2{font-size:22px;font-weight:700;line-height:1.3}#dapi-root h3{font-size:15px;font-weight:650}
+#dapi-root .dapi-panel{position:fixed;z-index:29000;right:18px;bottom:max(18px,env(safe-area-inset-bottom));width:min(430px,calc(100vw - 36px));height:min(720px,calc(100dvh - 36px));display:flex;flex-direction:column;border:1px solid var(--d-line);border-radius:20px;overflow:hidden;background:var(--d-bg);color:var(--d-text);box-shadow:none;isolation:isolate}
+#dapi-root .dapi-header{display:flex;align-items:center;gap:6px;flex:none;background:var(--d-surface);border-bottom:1px solid var(--d-line);padding:15px 16px}
+#dapi-root .dapi-brand{display:flex;gap:9px;align-items:center;flex:1;min-width:0}
+#dapi-root .dapi-mark{width:18px;height:18px;border:5px solid var(--d-text);border-radius:50%;position:relative;flex:none}
+#dapi-root .dapi-mark::after{content:"";position:absolute;width:3px;height:10px;background:var(--d-text);transform:rotate(-43deg);top:8px;left:9px;border-radius:1px}
+#dapi-root .dapi-wordmark{font-weight:750;font-size:25px;letter-spacing:-1px}
+#dapi-root .dapi-caption{font-size:12px;color:var(--d-secondary);white-space:nowrap}
+#dapi-root .dapi-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:19px 16px;display:flex;flex-direction:column;gap:13px;scrollbar-width:thin;scrollbar-color:var(--d-line) transparent}
+#dapi-root .dapi-footer{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:7px 10px max(7px,env(safe-area-inset-bottom));background:var(--d-surface);border-top:1px solid var(--d-line);gap:4px;flex:none}
+#dapi-root button.dapi-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:42px;padding:9px 12px;border:1px solid var(--d-line);border-radius:10px;background:var(--d-surface);color:var(--d-text);font:inherit;font-size:13px;font-weight:550;line-height:1.3;cursor:pointer;box-shadow:none;white-space:normal;margin:0}
+#dapi-root button.dapi-btn:focus-visible,#dapi-root input:focus-visible,#dapi-root select:focus-visible{outline:2px solid var(--d-text);outline-offset:2px}
+#dapi-root button.dapi-btn:hover{background:var(--d-soft)}
+#dapi-root button.dapi-primary{background:var(--d-accent);color:var(--d-on);border-color:var(--d-accent)}
+#dapi-root button.dapi-primary:hover{opacity:.88}
+#dapi-root button.dapi-icon{min-width:38px;width:38px;height:38px;padding:0;border:0;background:transparent;font-size:17px}
+#dapi-root button.dapi-nav{flex-direction:column;gap:4px;border:0;color:var(--d-secondary);padding:7px 4px;font-size:11px;background:transparent;border-radius:12px;min-height:52px}
+#dapi-root button.dapi-nav i{font-size:19px}
+#dapi-root button.dapi-nav.is-current{background:var(--d-soft);color:var(--d-text);font-weight:700}
+#dapi-root button.dapi-launcher{position:fixed;z-index:28999;right:12px;bottom:calc(110px + env(safe-area-inset-bottom));width:46px;height:46px;border:1px solid var(--d-line);border-radius:50%;background:var(--d-accent);color:var(--d-on);font-size:19px}
+#dapi-root .dapi-section-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#dapi-root .dapi-muted{color:var(--d-secondary);font-size:12px;font-weight:400}
+#dapi-root .dapi-fine{font-size:12px;color:var(--d-secondary);line-height:1.6}
+#dapi-root .dapi-search{display:flex;align-items:center;gap:10px;border:1px solid var(--d-line);background:var(--d-surface);padding:0 12px;border-radius:11px;color:var(--d-secondary)}
+#dapi-root .dapi-input{appearance:none;display:block;width:100%;min-width:0;border:1px solid var(--d-line);border-radius:9px;min-height:43px;padding:9px 11px;margin:0;background:var(--d-surface);color:var(--d-text);font:inherit;font-size:14px;box-shadow:none}
+#dapi-root .dapi-input::placeholder{color:var(--d-secondary);opacity:.85}
+#dapi-root .dapi-search .dapi-input{border:0;padding-left:0;background:transparent}
+#dapi-root select.dapi-input{appearance:auto}
+#dapi-root .dapi-list,#dapi-root .dapi-form{display:flex;flex-direction:column;gap:11px}
+#dapi-root .dapi-card{display:flex;flex-direction:column;gap:10px;border:1px solid var(--d-line);border-radius:14px;background:var(--d-surface);padding:13px}
+#dapi-root .dapi-card-name{flex:1;min-width:0;overflow-wrap:anywhere}
+#dapi-root .dapi-service-icon{display:grid;place-items:center;width:37px;height:37px;background:var(--d-soft);border-radius:11px;font-size:16px;font-weight:750;flex:none}
+#dapi-root .dapi-row{display:flex;align-items:center;gap:8px;min-width:0}#dapi-root .dapi-row>.dapi-input{flex:1}
+#dapi-root .dapi-row>.dapi-section-title{flex:1}
+#dapi-root .dapi-endpoint{color:var(--d-secondary);font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+#dapi-root .dapi-model,#dapi-root .dapi-tag{align-self:flex-start;max-width:100%;overflow-wrap:anywhere;background:var(--d-soft);color:var(--d-text);padding:4px 8px;border-radius:6px;font-size:11px}
+#dapi-root .dapi-note{font-size:12px;overflow-wrap:anywhere;color:var(--d-secondary)}
+#dapi-root .dapi-keyrow{display:flex;align-items:center;gap:8px;background:var(--d-bg);border-radius:9px;padding:2px 9px;color:var(--d-secondary);min-height:38px}
+#dapi-root .dapi-keyrow .dapi-input{border:0;background:transparent;min-height:35px;padding:5px;font-size:12px;flex:1}
+#dapi-root button.dapi-small{font-size:12px;min-height:36px;padding:7px 10px}
+#dapi-root button.dapi-connect{margin-left:auto}
+#dapi-root .dapi-inline-actions{display:flex;gap:8px;flex-wrap:wrap}
+#dapi-root .dapi-inline-actions button{flex:1}
+#dapi-root .dapi-lockbox,#dapi-root .dapi-empty{display:flex;flex-direction:column;align-items:stretch;text-align:center;gap:13px;padding:28px 15px;border-radius:16px;border:1px solid var(--d-line);background:var(--d-surface)}
+#dapi-root .dapi-lockbox{margin:auto 0}
+#dapi-root .dapi-lockmark,#dapi-root .dapi-empty>i{display:grid;place-items:center;width:58px;height:58px;border-radius:16px;background:var(--d-soft);font-size:25px;align-self:center}
+#dapi-root button.dapi-quiet{border:none;background:transparent;color:var(--d-secondary)}
+#dapi-root .dapi-field{display:flex;flex-direction:column;gap:5px;text-align:left;margin:0;color:var(--d-text)}
+#dapi-root .dapi-label{font-size:12px;font-weight:650;color:var(--d-secondary)}
+#dapi-root .dapi-keyedit{display:flex;flex-direction:column;gap:8px;padding:11px;background:var(--d-surface);border:1px solid var(--d-line);border-radius:12px}
+#dapi-root input.dapi-radio,#dapi-root input.dapi-switch{accent-color:var(--d-accent);width:20px;height:20px;min-width:20px;min-height:20px;margin:0}
+#dapi-root .dapi-form>.dapi-row:last-of-type>button{flex:1}
+#dapi-root button.dapi-danger{color:var(--d-error);background:transparent}
+#dapi-root .dapi-settings{border:1px solid var(--d-line);border-radius:13px;overflow:hidden;background:var(--d-surface)}
+#dapi-root .dapi-setting{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px;border-bottom:1px solid var(--d-line)}
+#dapi-root .dapi-setting:last-child{border-bottom:none}
+#dapi-root .dapi-setting>div{flex:1;min-width:0}
+#dapi-root .dapi-setting strong,#dapi-root .dapi-setting small{display:block}
+#dapi-root .dapi-setting .dapi-input{width:auto;max-width:44%;font-size:12px;min-height:36px}
+#dapi-root .dapi-pickbar,#dapi-root .dapi-toast{position:fixed;z-index:29001;left:50%;transform:translateX(-50%);max-width:calc(100vw - 20px);background:var(--d-accent);color:var(--d-on);padding:11px 14px;border-radius:12px;display:flex;gap:10px;align-items:center;box-shadow:none;font-size:13px}
+#dapi-root .dapi-pickbar{top:65px;white-space:normal;width:max-content}
+#dapi-root .dapi-pickbar button{color:var(--d-on)}
+#dapi-root .dapi-toast{bottom:calc(90px + env(safe-area-inset-bottom));width:max-content;text-align:center;pointer-events:none}
+#dapi-root .dapi-toast[data-error=true]{border:2px solid var(--d-error)}
+#dapi-root.dapi-busy .dapi-panel button,#dapi-root.dapi-busy .dapi-panel input,#dapi-root.dapi-busy .dapi-panel select{pointer-events:none;opacity:.75}
+@media(max-width:600px){
+ #dapi-root .dapi-panel{width:100%;height:min(750px,calc(100dvh - 12px));bottom:0;right:0;border-radius:18px 18px 0 0;border-bottom:0}
+ #dapi-root .dapi-body{padding:16px 14px}
+ #dapi-root .dapi-input{font-size:16px}
+}
+@media(max-height:450px){#dapi-root .dapi-panel{height:100dvh;bottom:0;border-radius:10px 10px 0 0}#dapi-root .dapi-header{padding:6px 12px}#dapi-root .dapi-footer{padding:2px 8px}#dapi-root button.dapi-nav{min-height:40px;padding:3px}}
+#dapi-root button.dapi-quick{position:fixed;z-index:29001;background:var(--d-accent);color:var(--d-on);width:38px;height:38px;border:1px solid var(--d-line);border-radius:11px}
+/* Explicit viewport shell: ST themes may create a zero-height fixed containing block. */
+#dapi-root{position:fixed;top:0;left:0;width:100vw;height:100dvh;z-index:29000;pointer-events:none;overflow:visible;contain:none}
+#dapi-root .dapi-panel,#dapi-root button.dapi-launcher,#dapi-root button.dapi-quick,#dapi-root .dapi-pickbar,#dapi-root .dapi-toast{position:absolute}
+#dapi-root .dapi-panel,#dapi-root button.dapi-launcher,#dapi-root button.dapi-quick,#dapi-root .dapi-pickbar{pointer-events:auto}
+#dapi-root button.dapi-primary:hover,#dapi-root button.dapi-primary:active{background:var(--d-accent);color:var(--d-on);opacity:.92}
+#dapi-root .dapi-pickbar{pointer-events:none}
+#dapi-root .dapi-pickbar button{pointer-events:auto}
+/* 0.1.1: compact accordion rows; keep the primary connection action visible. */
+#dapi-root .dapi-list{gap:7px}
+#dapi-root .dapi-compact-card{padding:7px 9px;gap:0;border-radius:11px}
+#dapi-root .dapi-compact-head{display:flex;align-items:center;gap:8px;min-width:0}
+#dapi-root button.dapi-card-toggle{flex:1;justify-content:flex-start;min-width:0;gap:9px;border:0;background:transparent;padding:7px 5px;min-height:38px;font-size:14px;font-weight:640;text-align:left}
+#dapi-root button.dapi-card-toggle i{color:var(--d-secondary);font-size:12px;width:13px;flex:none;text-align:center}
+#dapi-root button.dapi-card-toggle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#dapi-root button.dapi-card-toggle:hover{background:var(--d-soft)}
+#dapi-root button.dapi-compact-connect{flex:none;min-height:36px;padding:7px 11px;font-size:12px;white-space:nowrap}
+#dapi-root .dapi-card-details{display:flex;flex-direction:column;gap:9px;border-top:1px solid var(--d-line);margin-top:7px;padding:8px 5px 5px;min-width:0}
+#dapi-root .dapi-detail-meta{justify-content:space-between}
+#dapi-root .dapi-detail-meta .dapi-icon{width:32px;min-width:32px;height:32px}
+#dapi-root .dapi-card-details .dapi-row:last-child .dapi-tag{margin-left:auto;align-self:center}
