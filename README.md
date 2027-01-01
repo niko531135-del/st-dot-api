@@ -5,7 +5,11 @@
 
 ## 安装
 
-GitHub 私有仓库地址：`https://github.com/niko531135-del/st-dot-api`。先在运行酒馆的环境配置 GitHub Git 访问权限（HTTPS 可用 GitHub CLI 的 `gh auth login` 与 `gh auth setup-git`），再到酒馆扩展页面「安装扩展」粘贴仓库地址。不要把 Token 放在 URL 或提交到仓库。若使用过 0.1.0 的 ZIP 版，请先导出加密备份，避免同名扩展目录冲突；不要同时启用两个版本。
+GitHub 公开仓库地址：
+
+`https://github.com/niko531135-del/st-dot-api`
+
+在酒馆扩展页面「安装扩展」粘贴上方地址即可，无需 GitHub 登录。若已安装过 ZIP 版本，请先导出加密备份，避免同名目录冲突；不要同时启用两个版本。
 
 如需离线安装：
 
@@ -15,7 +19,6 @@ GitHub 私有仓库地址：`https://github.com/niko531135-del/st-dot-api`。先
 2. 将目录放到酒馆安装目录的 `public/scripts/extensions/third-party/st-dot-api/`（全部用户）或 `data/<用户名>/extensions/st-dot-api/`（单用户）。
 3. 重启/刷新酒馆。在魔棒菜单中选择「墨钥 · API 管理器」，或者点击右侧悬浮钥匙。
 4. 首次设置至少八位主密码，随后即可添加配置。只需要为当前页面解锁一次；关闭面板不会锁定，主动锁定或刷新后需要重新输入密码。
-5. 如果之后使用 Git 私有仓库安装，酒馆运行环境需要拥有该私有仓库的 Git 访问权限；不要把访问令牌写进下载链接、README 或代码。
 
 目标版本 SillyTavern 1.19.0 及相近版本。1.20+ 的命名自定义连接需先切到酒馆的手动连接。安装方式参考 [官方扩展文档](https://docs.sillytavern.app/extensions/)。
 
