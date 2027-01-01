@@ -98,3 +98,30 @@
 #dapi-root .dapi-detail-meta{justify-content:space-between}
 #dapi-root .dapi-detail-meta .dapi-icon{width:32px;min-width:32px;height:32px}
 #dapi-root .dapi-card-details .dapi-row:last-child .dapi-tag{margin-left:auto;align-self:center}
+/* 0.2.0 · compact station selector, native connection state, restrained motion */
+#dapi-root button.dapi-card-toggle i{transition:transform 150ms ease;transform:rotate(0deg)}
+#dapi-root .dapi-compact-card.is-expanded button.dapi-card-toggle i{transform:rotate(90deg)}
+#dapi-root .dapi-detail-fold{overflow:hidden;min-height:0}
+#dapi-root button.dapi-site-select{flex:none;display:flex;gap:5px;align-items:center;min-height:36px;min-width:68px;padding:6px 7px;border:0;background:transparent;color:var(--d-secondary);font-size:12px;white-space:nowrap;transition:background 120ms ease,transform 120ms ease}
+#dapi-root button.dapi-site-select i{font-size:21px;flex:none}
+#dapi-root button.dapi-site-select:active{transform:scale(.95)}
+#dapi-root button.dapi-site-select[data-state=connected]{color:var(--d-text);font-weight:650}
+#dapi-root button.dapi-site-select[data-state=unverified]{color:var(--d-text)}
+#dapi-root button.dapi-site-select[data-state=failed]{color:var(--d-error)}
+#dapi-root button.dapi-site-select[data-state=connecting] i{animation:dapi-spin .92s linear infinite}
+#dapi-root .dapi-compact-card.is-active{border-color:var(--d-secondary)}
+#dapi-root button.dapi-detail-fill{justify-content:flex-start;min-height:30px;padding:3px 0;font-size:12px}
+#dapi-root .dapi-probe{display:flex;flex-direction:column;gap:10px;padding:13px;background:var(--d-surface);border:1px solid var(--d-line);border-radius:12px}
+#dapi-root .dapi-probe-heading{display:flex;align-items:center;gap:8px;font-size:14px}
+#dapi-root .dapi-probe>.dapi-row>button{flex:1}
+#dapi-root .dapi-probe button:disabled{opacity:.6;cursor:wait}
+#dapi-root .dapi-probe-result{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--d-line);border-radius:9px;background:var(--d-bg);font-size:13px;overflow-wrap:anywhere}
+#dapi-root .dapi-probe-result p{font-size:12px;line-height:1.6;color:var(--d-secondary)}
+#dapi-root .dapi-probe-result[data-kind=error] strong,#dapi-root .dapi-probe-result[data-kind=warning] strong{color:var(--d-error)}
+#dapi-root .dapi-paste-input{resize:vertical;min-height:108px;max-height:300px;line-height:1.6;font-family:ui-monospace,monospace}
+#dapi-root .dapi-import-box .dapi-row{flex-wrap:wrap}
+#dapi-root .dapi-import-box .dapi-row>button{flex:1}
+#dapi-root button.dapi-import-entry{justify-content:flex-start;color:var(--d-text)}
+@keyframes dapi-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#dapi-root *{animation:none!important;transition:none!important}}
+#dapi-root.dapi-busy.dapi-connecting .dapi-panel button.dapi-can-close{pointer-events:auto;opacity:1}

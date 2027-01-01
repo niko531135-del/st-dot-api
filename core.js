@@ -79,3 +79,28 @@ export function importLegacyRows(rows){
  }
  return {profiles:result,skipped,manual};
 }
+
+// New API and common connection JSON. Only explicitly supplied fields are read.
+// No automatic clipboard read or network call happens during parsing.
+export function parseConnectionInfo(text) {
+ const raw=String(text??'').trim();
+ if(!raw||raw.length>64000)throw Error('请粘贴连接信息 JSON（不超过 64 KB）');
+ let obj;
+ try{obj=JSON.parse(raw);}catch{throw Error('连接信息不是有效 JSON，请复制站点的完整连接信息');}
+ if(!obj||Array.isArray(obj)||typeof obj!=='object')throw Error('连接信息应为一个 JSON 对象');
+ if(obj._type&&obj._type!=='newapi_channel_conn')throw Error('暂不支持此连接信息类型');
+ const read=(names,label)=>{
+  const vals=names.filter(k=>Object.hasOwn(obj,k)).map(k=>{if(typeof obj[k]!=='string')throw Error(label+'格式错误');return obj[k].trim();}).filter(Boolean);
+  if(new Set(vals).size>1)throw Error(label+'不唯一，请手动确认');
+  return vals[0]||'';
+ };
+ let url=validateUrl(read(['url','baseURL','baseUrl','base_url','endpoint'],'地址'),true);
+ const key=read(['key','apiKey','api_key'],'密钥');
+ if(!key||key.length>16000||/[\s\u0000-\u001f\u007f]/.test(key))throw Error('未找到有效密钥，请手动确认');
+ const parsed=new URL(url);
+ // Full request URLs are commonly copied accidentally. Keep any user-defined prefix.
+ url=url.replace(/\/(?:chat\/completions|models)\/?$/i,'');
+ if(new URL(url).pathname==='/')url=url.replace(/\/+$/,'')+'/v1';
+ else if(obj._type==='newapi_channel_conn'&&!/\/v\d+(?:beta\d*)?$/i.test(new URL(url).pathname))url=url.replace(/\/+$/,'')+'/v1';
+ return {id:id(),name:str(typeof obj.name==='string'?obj.name:parsed.hostname,100)||parsed.hostname,source:'custom',mode:'custom',url,model:str(typeof obj.model==='string'?obj.model:'',500),note:'',keys:[{id:id(),label:'导入密钥',value:key,nativeId:''}],selected:''};
+}

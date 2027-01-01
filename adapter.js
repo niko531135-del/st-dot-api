@@ -80,3 +80,50 @@ export function fillInput(input,value){
  const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
  setter.call(input,value);trigger(input,'input');trigger(input,'change');
 }
+
+// Read only masked native key metadata and current connection settings.
+// A matching profile must use the exact native key/current proxy password, not merely the same URL.
+function sameEndpoint(a,b){return String(a||'').replace(/\/+$/,'')===String(b||'').replace(/\/+$/,'');}
+function matchesConfig(profile,ctx){
+ const cfg=SOURCES[profile.source],s=ctx?.chatCompletionSettings;
+ if(!cfg?.key||!s||ctx.mainApi!=='openai'||s.chat_completion_source!==profile.source)return false;
+ if(profile.mode==='custom'&&!sameEndpoint(s.custom_url,profile.url))return false;
+ if(profile.mode==='proxy'&&!sameEndpoint(s.reverse_proxy,profile.url))return false;
+ if(profile.mode==='direct'&&cfg.proxy&&s.reverse_proxy)return false;
+ if(profile.model&&s[cfg.model]&&s[cfg.model]!==profile.model)return false;
+ return true;
+}
+export async function activeProfileFrom(profiles,preferred=''){
+ const ctx=getCtx();const candidates=profiles.filter(p=>matchesConfig(p,ctx));
+ if(!candidates.length)return '';
+ let states=null;
+ if(candidates.some(p=>p.mode!=='proxy')){try{states=await api('read');}catch{}}
+ const matches=candidates.filter(p=>{
+  const k=p.keys.find(x=>x.id===p.selected),cfg=SOURCES[p.source];
+  if(p.mode==='proxy')return String(ctx.chatCompletionSettings.proxy_password||'')===String(k?.value||'');
+  return !!k?.nativeId&&Array.isArray(states?.[cfg.key])&&states[cfg.key].some(x=>x.id===k.nativeId&&x.active===true);
+ });
+ return matches.find(p=>p.id===preferred)?.id||matches[0]?.id||'';
+}
+export function nativeConnectionState(){
+ const ctx=getCtx(),status=String(ctx?.onlineStatus??'').trim();
+ const tr=(s)=>{try{return ctx?.t?.([s])||s;}catch{return s;}};
+ if(!status||status==='no_connection')return 'failed';
+ if(status===tr('Valid')||/^(valid|有效|已连接)$/i.test(status))return 'connected';
+ if(status===tr('Invalid endpoint URL. Requests may fail.')||/invalid endpoint|无效.*端点/i.test(status))return 'failed';
+ // ST may report "status check bypassed" or "key saved"; neither proves a working API.
+ return 'unverified';
+}
+export async function waitNativeConnection(profile,{timeout=25000}={}){
+ const start=performance.now();
+ let quiet=0;
+ while(performance.now()-start<timeout){
+  await new Promise(r=>setTimeout(r,180));
+  if(!matchesConfig(profile,getCtx()))return 'unverified';
+  const busy=el('api_button_openai')?.classList.contains('disabled');
+  if(busy){quiet=0;continue;}
+  if(++quiet<3)continue;
+  return nativeConnectionState();
+ }
+ return 'unverified';
+}
