@@ -2,11 +2,12 @@ import {SOURCES,id,cleanProfile,cleanData,derive,seal,openEnvelope,validateEnvel
 import {currentProfile,applyProfile,candidate,fillInput,activeProfileFrom,nativeConnectionState,waitNativeConnection} from './adapter.js';
 
 import {probeTarget,probeModels,probeGenerate} from './probe.js';
+import {APP_VERSION,checkExtensionUpdate,updateExtension,diskVersion,isMobileNav,shouldCloseCurrentNav} from './updater.js';
 
 const NS='dot_api_manager_v1';
 const q=(s,base=document)=>base.querySelector(s);
 const node=(tag,css,text)=>{const n=document.createElement(tag);if(css)n.className=css;if(text!==undefined)n.textContent=text;return n;};
-const I={key:'fa-key',plus:'fa-plus',search:'fa-magnifying-glass',moon:'fa-moon',sun:'fa-sun',settings:'fa-gear',box:'fa-box-archive',lock:'fa-lock',unlock:'fa-lock-open',close:'fa-xmark',edit:'fa-pen',check:'fa-check',eye:'fa-eye',hide:'fa-eye-slash',trash:'fa-trash',copy:'fa-copy',plug:'fa-plug',arrow:'fa-arrow-left',download:'fa-download',upload:'fa-upload',target:'fa-crosshairs',scan:'fa-file-import',swap:'fa-right-left',chevron:'fa-chevron-right',down:'fa-chevron-down',folder:'fa-folder',circle:'fa-circle',checked:'fa-circle-check',warning:'fa-circle-exclamation',spinner:'fa-spinner',pulse:'fa-wave-square',clipboard:'fa-paste'};
+const I={key:'fa-key',plus:'fa-plus',search:'fa-magnifying-glass',moon:'fa-moon',sun:'fa-sun',settings:'fa-gear',box:'fa-box-archive',lock:'fa-lock',unlock:'fa-lock-open',close:'fa-xmark',edit:'fa-pen',check:'fa-check',eye:'fa-eye',hide:'fa-eye-slash',trash:'fa-trash',copy:'fa-copy',plug:'fa-plug',arrow:'fa-arrow-left',download:'fa-download',upload:'fa-upload',target:'fa-crosshairs',scan:'fa-file-import',swap:'fa-right-left',chevron:'fa-chevron-right',down:'fa-chevron-down',folder:'fa-folder',circle:'fa-circle',checked:'fa-circle-check',warning:'fa-circle-exclamation',spinner:'fa-spinner',pulse:'fa-wave-square',clipboard:'fa-paste',hand:'fa-hand-pointer',refresh:'fa-rotate',info:'fa-circle-info'};
 function icon(name){const n=node('i','fa-solid '+I[name]);n.setAttribute('aria-hidden','true');return n;}
 function button(label,ico,fn,cls=''){const n=node('button','dapi-btn '+cls);n.type='button';if(ico)n.append(icon(ico));if(label)n.append(node('span','',label));n.setAttribute('aria-label',label||ico);n.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();Promise.resolve().then(fn).catch(err=>notice(err?.message||'操作未完成',true));});return n;}
 function iconButton(label,ico,fn,cls=''){const n=button('',ico,fn,'dapi-icon '+cls);n.setAttribute('aria-label',label);n.title=label;return n;}
@@ -17,7 +18,7 @@ function row(...items){const n=node('div','dapi-row');n.append(...items);return 
 let root,panel,body,header,footer,bar,launcher,menu,toast,quick,quickTarget,storeKey=NS,settingsKey=NS+'-prefs';
 let opened=false,busy=false,screen='list',search='',data=null,key=null,salt=null,sessionOnly=false,edit=null,editOriginal=null,pickTarget=null,picking=false,activeProfile='',activeState='unverified',connectingProfile='',failedProfile='',expandedProfile='',testProfile='',focusBefore=null,saveQueue=Promise.resolve(),lastNoticeTimer;
 let closing=false,panelAnimation=null,reconcileTimer=null,reconcileVersion=0,probeBusy=false;
-let prefs={theme:'auto',floating:true,quick:true};
+let prefs={theme:'auto',floating:true,quick:true,mobileNavClose:true};
 const localGet=k=>{try{return localStorage.getItem(k);}catch{return null;}};
 const localSet=(k,v)=>{try{localStorage.setItem(k,v);}catch{throw Error('浏览器存储不可用或空间不足');}};
 function envelope(){const val=localGet(storeKey);if(!val)return null;try{return validateEnvelope(JSON.parse(val));}catch{throw Error('本地加密文件损坏，请从已保存的备份恢复');}}
@@ -53,9 +54,15 @@ async function persist(){
 }
 async function commit(next){const previous=data;data=next;try{await persist();}catch(e){data=previous;throw e;}}
 async function run(fn){if(busy)return;busy=true;root.classList.add('dapi-busy');try{await fn();}finally{busy=false;root.classList.remove('dapi-busy');if(opened&&screen==='list')scheduleReconcile();}}
+let currentUpdateDraw=null;
+let updateState={kind:'idle',message:'当前版本 '+APP_VERSION,checking:false,ready:false};
+function navClick(current,manager,action){
+ if(current){if(shouldCloseCurrentNav({mobile:isMobileNav(),enabled:prefs.mobileNavClose,current,manager}))close();return;}
+ action();
+}
 function render(){
  if(!opened)return;body.replaceChildren();header.replaceChildren();footer.replaceChildren();
- const title=node('div','dapi-brand');title.append(node('div','dapi-mark'),node('div','dapi-wordmark','墨钥'),node('span','dapi-caption','API 管理器'));
+ const title=node('div','dapi-brand'),mark=node('div','dapi-mark'),brandText=node('div','dapi-brand-text');mark.append(icon('key'));brandText.append(node('div','dapi-wordmark','墨钥'),node('span','dapi-caption','API 管理器'));title.append(mark,brandText);
  header.append(title);if(data&&screen!=='list')header.append(iconButton('返回列表','arrow',goList));
  const themeToggle=iconButton('主题切换',root.dataset.theme==='dark'?'sun':'moon',()=>{setPrefs({theme:root.dataset.theme==='dark'?'light':'dark'});themeToggle.replaceChildren(icon(root.dataset.theme==='dark'?'sun':'moon'));});
  header.append(themeToggle,iconButton('关闭','close',close,'dapi-can-close'));
@@ -66,9 +73,10 @@ function render(){
  else if(screen==='import')renderImport();
  else if(screen==='test')renderTest();
  else renderList();
- const nav=(label,ico,fn,sel=false)=>button(label,ico,fn,'dapi-nav'+(sel?' is-current':''));
- const manager=nav('管理器','key',()=>{if(screen==='list'||screen==='locked')close();else goList();},screen==='list'||screen==='locked');manager.classList.add('dapi-can-close');
- footer.append(manager,nav('新增','plus',()=>{if(!data)return notice('请先解锁');if(screen!=='edit')openEdit();},screen==='edit'),nav('导入','download',()=>data?goScreen('import'):notice('请先解锁'),screen==='import'),nav('设置','settings',()=>{if(!data)return notice('请先解锁');goScreen('settings');},screen==='settings'));
+ const nav=(label,ico,fn,current=false,manager=false)=>button(label,ico,()=>navClick(current,manager,fn),'dapi-nav'+(current?' is-current':''));
+ const manager=nav('管理器','key',goList,screen==='list'||screen==='locked',true);manager.classList.add('dapi-can-close');
+ footer.append(manager,nav('新增','plus',()=>{if(!data)return notice('请先解锁');openEdit();},screen==='edit'),nav('导入','download',()=>data?goScreen('import'):notice('请先解锁'),screen==='import'),nav('设置','settings',()=>{if(!data)return notice('请先解锁');goScreen('settings');},screen==='settings'));
+
 }
 function renderLocked(){
  let env=null;try{env=envelope();}catch(e){notice(e.message,true);}
@@ -86,9 +94,9 @@ function renderLocked(){
  const restore=button('恢复加密备份','upload',()=>importBackup());box.append(restore,node('p','dapi-fine','忘记主密码无法解密。请妥善保管加密备份。'));
  body.append(box);
 }
-function section(title,sub){const n=node('div','dapi-section-title');n.append(node('h2','',title));if(sub)n.append(node('span','dapi-muted',sub));return n;}
+function section(title,sub){const n=node('div','dapi-section-title');n.append(node('h2','',title));if(sub)n.append(node('span','dapi-muted dapi-section-badge',sub));return n;}
 function renderList(){
- body.append(section('我的 API',data.profiles.length+' 个配置'+(sessionOnly?' · 临时':' · 已解锁')));
+ body.append(section('我的 API',data.profiles.length+' 个站点'+(sessionOnly?' · 临时':'')));
  const controls=node('div','dapi-search');controls.append(icon('search'));const input=textInput(search,'搜索名称、地址、模型或备注');controls.append(input);body.append(controls);
  const list=node('div','dapi-list');body.append(list);
  function results(){
@@ -301,18 +309,51 @@ function renderProbe(getProfile,{onModel}={}){
  return {node:element,invalidate,syncModel:v=>{modelInput.value=v||'';}};
 }
 
-function setting(title,desc,control){const n=node('div','dapi-setting');const info=node('div');info.append(node('strong','',title),node('small','dapi-muted',desc));n.append(info,control);return n;}
+function setting(title,desc,control,ico){const n=node('div','dapi-setting');const info=node('div','dapi-setting-info');info.append(node('strong','',title),node('small','dapi-muted',desc));if(ico){const badge=node('span','dapi-setting-icon');badge.append(icon(ico));n.append(badge);}n.append(info,control);return n;}
+function switchControl(label,value,fn){const toggle=node('input','dapi-switch');toggle.type='checkbox';toggle.checked=value;toggle.setAttribute('aria-label',label);toggle.addEventListener('change',()=>fn(toggle.checked));return toggle;}
+function generating(){const ctx=globalThis.SillyTavern?.getContext?.();return (typeof ctx?.isGenerating==='function'&&ctx.isGenerating())||document.body.classList.contains('generating')||!!document.getElementById('mes_stop')?.offsetParent;}
+function renderUpdater(){
+ const box=node('div','dapi-update-card');
+ const title=row(node('span','dapi-update-icon'),node('div','dapi-update-heading'));title.classList.add('dapi-update-info');title.firstChild.append(icon('refresh'));title.lastChild.append(node('strong','','墨钥'),node('span','dapi-muted','版本 '+APP_VERSION));
+ const status=node('div','dapi-update-status');status.setAttribute('role','status');
+ const action=button('检查并更新','refresh',()=>handleUpdate(),'dapi-primary dapi-update-action');
+ const draw=()=>{status.textContent=updateState.message;status.dataset.kind=updateState.kind;action.disabled=updateState.checking;action.replaceChildren(icon(updateState.checking?'spinner':updateState.ready?'refresh':'download'),node('span','',updateState.checking?'请稍候':updateState.ready?'刷新启用':'检查并更新'));action.setAttribute('aria-label',updateState.ready?'刷新启用':'检查并更新');};
+ const top=row(title,action);top.classList.add('dapi-update-top');box.append(top,status,node('p','dapi-fine','仅更新官方 Git 安装，不修改其他插件或密钥库。'));
+ currentUpdateDraw=draw;draw();
+ async function handleUpdate(){
+  if(updateState.checking)return;
+  if(updateState.ready){if(generating())return notice('请等待当前回复生成完成后再刷新',true);await saveQueue;if(confirm('刷新页面启用新版？加密密钥库保留，但需要重新解锁。'))location.reload();return;}
+  if(generating())return notice('请等待当前回复生成结束再检查更新',true);
+  updateState={kind:'pending',message:'正在检查 GitHub…',checking:true,ready:false};draw();
+  try{
+   const info=await checkExtensionUpdate();
+   if(info.upToDate){
+    const version=await diskVersion();const needsReload=!!version&&version!==APP_VERSION;
+    updateState={kind:'success',message:needsReload?'已下载 v'+version+'，刷新后启用':'当前已是最新版本 · '+info.commit,checking:false,ready:needsReload};
+   }else{
+    updateState.message='发现更新，等待确认';draw();
+    if(!opened||screen!=='settings'){updateState={kind:'idle',message:'发现新版本，返回设置再次检查即可更新',checking:false,ready:false};return;}
+    if(generating()||!confirm('发现墨钥的新版本。是否更新？不会删除密钥库或其他扩展。')){updateState={kind:'idle',message:'已取消更新',checking:false,ready:false};draw();return;}
+    updateState.message='正在下载并更新…';draw();
+    const result=await updateExtension(info);const version=await diskVersion();
+    updateState=result.upToDate&&version===APP_VERSION?{kind:'success',message:'当前已是最新版本 · '+result.commit,checking:false,ready:false}:{kind:'success',message:version?'已下载 v'+version+' · '+result.commit:'更新已完成 · '+result.commit,checking:false,ready:true};
+   }
+  }catch(e){updateState={kind:'error',message:e.message||'检查或更新失败，请使用酒馆管理扩展重试',checking:false,ready:false};}
+  finally{draw();if(currentUpdateDraw!==draw)currentUpdateDraw?.();}
+ }
+ return box;
+}
 function renderSettings(){
- body.append(section('设置','墨钥 0.2.0'));
+ body.append(section('设置','墨钥 '+APP_VERSION),renderUpdater(),node('div','dapi-group-label','外观与交互'));
  const box=node('div','dapi-settings');
  const themes=select([['auto','跟随系统'],['light','日间'],['dark','夜间']],prefs.theme);themes.addEventListener('change',()=>{setPrefs({theme:themes.value});render();});
- const floating=node('input','dapi-switch');floating.type='checkbox';floating.checked=prefs.floating;floating.addEventListener('change',()=>setPrefs({floating:floating.checked}));
- const quickSwitch=node('input','dapi-switch');quickSwitch.type='checkbox';quickSwitch.checked=prefs.quick;quickSwitch.addEventListener('change',()=>setPrefs({quick:quickSwitch.checked}));
- box.append(setting('输入框快捷按钮','点地址或密钥输入框附近的小钥匙',quickSwitch),setting('手动填入','为其他插件的输入框选地址或密钥',button('选择输入框','target',()=>startPick(),'dapi-small')));
- box.append(setting('外观','黑白配色，纯色界面',themes),setting('悬浮入口','隐藏后仍可由魔棒打开',floating));
- body.append(box,section('密钥库','安全与备份'));
- const backup=node('div','dapi-settings');backup.append(setting('导出加密备份','需原主密码恢复',button('导出','download',exportBackup,'dapi-small')),setting('恢复备份','替换本地库前会再次确认',button('恢复','upload',importBackup,'dapi-small')),setting('锁定','清除当前页面中的解锁密钥',button('锁定','lock',lock,'dapi-small')));
- body.append(backup,node('p','dapi-fine','墨钥仅保存加密配置于当前浏览器。酒馆本身会按自身机制保存连接所需的密钥和代理密码。其他酒馆扩展在本页面拥有相同权限；请勿安装不可信扩展。'));
+ const floating=switchControl('悬浮入口',prefs.floating,v=>setPrefs({floating:v}));
+ const quickSwitch=switchControl('输入框快捷按钮',prefs.quick,v=>setPrefs({quick:v}));
+ const navSwitch=switchControl('移动端点当前页导航关窗',prefs.mobileNavClose,v=>setPrefs({mobileNavClose:v}));
+ box.append(setting('外观','浅色 / 石墨深灰',themes,'moon'),setting('移动端点当前页导航关窗','再次点击当前导航即可收起；怕误触可关闭',navSwitch,'hand'),setting('悬浮入口','隐藏后仍可由魔棒打开',floating,'target'),setting('输入框快捷按钮','点 API 输入框附近的小钥匙',quickSwitch,'key'),setting('手动填入','给其他插件选择地址或密钥',button('选择','target',()=>startPick(),'dapi-small'),'clipboard'));
+ body.append(box,node('div','dapi-group-label','安全与备份'));
+ const backup=node('div','dapi-settings');backup.append(setting('导出加密备份','需原主密码恢复',button('导出','download',exportBackup,'dapi-small'),'download'),setting('恢复备份','替换本地库前会再次确认',button('恢复','upload',importBackup,'dapi-small'),'upload'),setting('锁定','退出当前解锁会话',button('锁定','lock',lock,'dapi-small'),'lock'));
+ body.append(backup,node('p','dapi-fine','墨钥仅保存加密配置于当前浏览器。酒馆本身会按自身机制保存连接密钥。请勿安装不可信扩展。'));
 }
 async function importLegacy(){
  await run(async()=>{
@@ -369,7 +410,7 @@ function installMenu(){
 async function init(){
  if(q('#dapi-root'))return;
  try{const mod=await import('../../../user.js');const handle=mod.getCurrentUserHandle?.();if(handle)storeKey=NS+'-'+handle,settingsKey=storeKey+'-prefs';}catch{}
- try{const saved=JSON.parse(localGet(settingsKey)||'{}');prefs={theme:['auto','light','dark'].includes(saved.theme)?saved.theme:'auto',floating:saved.floating!==false,quick:saved.quick!==false};}catch{}
+ try{const saved=JSON.parse(localGet(settingsKey)||'{}');prefs={theme:['auto','light','dark'].includes(saved.theme)?saved.theme:'auto',floating:saved.floating!==false,quick:saved.quick!==false,mobileNavClose:saved.mobileNavClose!==false};}catch{}
  root=node('div');root.id='dapi-root';
  panel=node('section','dapi-panel');panel.setAttribute('role','dialog');panel.setAttribute('aria-label','墨钥 API 管理器');header=node('header','dapi-header');body=node('main','dapi-body');footer=node('footer','dapi-footer');panel.append(header,body,footer);
  launcher=iconButton('打开墨钥 API 管理器','key',toggle,'dapi-launcher');bar=node('div','dapi-pickbar');bar.hidden=true;toast=node('div','dapi-toast');toast.setAttribute('role','status');toast.hidden=true;
